@@ -1,0 +1,207 @@
+---
+title: "Are Double 11 Discounts Real?"
+subtitle: "PBA Milestone 4: First Analysis"
+author:
+  - "The Janggals: Marvin Chandra, Jordan Tjiang, Alicia Joely,"
+  - "Audrey Priscilla Wijaya, Nicholas Albert Aklin"
+date: "2026-12-06"
+format:
+  pdf:
+    geometry:
+      - margin=1in
+    fig-pos: "H"
+    tbl-cap-location: top
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+#| include: false
+
+# All numbers come from the analysis script (run from the analysis/ folder)
+source("milestone4_analysis.R")
+
+# Numbers for the text, with a true minus sign (not a hyphen) for negatives
+minus <- function(s) sub("^-", "−", s)
+pct  <- function(x, d = 1) minus(sprintf(paste0("%.", d, "f%%"), 100 * x))
+pp   <- function(x, d = 1) minus(sprintf(paste0("%.", d, "f"), 100 * x))
+span <- function(lo, hi) sprintf("%s to %s", pp(lo), pp(hi))
+num  <- function(x) format(x, big.mark = ",")
+count_or_no <- function(n) if (n == 0) "no" else as.character(n)
+
+avg   <- function(m) obs_summary |> filter(measure == m) |> pull(average)
+share <- function(m) obs_summary |> filter(measure == m) |> pull(share)
+ci_a  <- function(m, s = "average") {
+  ci <- ci_summary |> filter(measure == m, stat == s)
+  span(ci$lower, ci$upper)
+}
+coef_of <- function(m, t) obs_coefs |> filter(measure == m, term == t) |> pull(estimate)
+ci_c <- function(m, t) {
+  ci <- ci_coefs |> filter(measure == m, term == t)
+  span(ci$lower, ci$upper)
+}
+
+n_listings <- nrow(listings)
+n_products <- n_distinct(listings$product_id)
+n_both     <- sum(table(listings$product_id) == 2)
+n_adv_all  <- nrow(advertised_all)
+n_mismatch <- sum(listings$nov11_price != listings$lowest_shown_price)
+
+n_new_low  <- sum(listings$real_low > 0)
+n_matched  <- sum(!listings$standing & listings$real_low == 0)
+n_above    <- sum(listings$real_low < 0)
+n_standing <- sum(listings$standing)
+n_changed  <- sum(!listings$standing)
+n_claim_gt <- sum(listings$overstated > 0)
+
+start_n <- function(w) checks$start |> filter(when == w) |> pull(n)
+no_biggo <- function(s) checks$no_biggo |> filter(status == s) |> pull(n)
+match_on <- function(p) checks$biggo_vs_scrapes |> filter(platform == p) |> pull(match)
+yr <- function(y, col) checks$by_year |> filter(year == y) |> pull({{ col }})
+ch <- checks$changed_ci
+sw <- checks$scraped_window
+```
+
+**Key finding.** On Double 11, 2026, the momo and PChome listings in our sample that showed a crossed-out "original price" claimed `r pct(avg("claimed"))` off on average. Measured against the lowest price of the 30 days before each Double 11 price began, the benchmark in EU law, the average real discount was about zero (`r pct(avg("real_low"))`). So on average **`r pp(avg("overstated"))` percentage points** of the advertised discount (95% CI `r ci_a("overstated")`) are not backed by the listing's own price history. Against the regular September and October price, shoppers saved `r pct(avg("real_regular"))`, still about `r pp(avg("claimed") - avg("real_regular"), 0)` points less than claimed.
+
+# Question and data
+
+We ask whether the discount a listing advertises against its crossed-out "original price" is backed by the listing's own price history, and whether that differs by platform and product category. Milestone 3's first figure showed most Double 11 prices sitting at, not below, their earlier low. Table 1 puts numbers on that pattern.
+
+The prices come from BigGo, a Taiwanese price-comparison site that keeps each listing's price history (`data/biggo.csv`). We use its price at 15:07 each day, the time our scrapers run; it is the lowest price on the page, including momo's time-limited prices. As the feedback on our proposal asked, we checked BigGo against our own scrapes: they agree on `r pct(match_on("all"), 0)` of the `r num(checks$biggo_vs_scrapes$days[1])` listing-days where both exist (`r pct(match_on("momo"), 0)` on momo, `r pct(match_on("pchome"), 0)` on PChome). The crossed-out prices come from our scrapes. We start from the `r n_adv_all` advertised discounts of Milestone 3 and lose `r n_adv_all - n_listings` with no BigGo price on Nov 11: for `r no_biggo("no_history")`, BigGo had no history left when we collected it on Nov 26 (most likely they were delisted after Double 11), and for `r no_biggo("retrieved")` its record stopped on Nov 7.
+
+For each listing we compare the same Nov 11 price with three reference prices:
+
+- **Claimed discount** = 1 − Nov 11 price / crossed-out price: what the page claims. Milestone 3 used the headline sale price, which on momo is often above a time-limited price on the same page, so its average claim was lower (29.2%).
+- **Real discount vs the 30-day low** = 1 − Nov 11 price / lowest price in the 30 days before the Nov 11 price began: the EU benchmark (Directive 98/6/EC, Art. 6a). Above zero means the price was a **new 30-day low**.
+- **Real discount vs the regular price** = 1 − Nov 11 price / median daily price in September and October. A short earlier sale, such as Double 10 (Oct 10), can lower the 30-day low but barely moves the median. This is the second benchmark the feedback on our proposal asked for.
+- **Overstated part** = claimed discount − real discount vs the 30-day low, in percentage points. This is our headline outcome.
+
+# Headline result
+
+```{=latex}
+\begin{small}
+```
+
+```{r}
+#| label: tbl-headline
+#| tbl-cap: "How much of the advertised Double 11 discount is real? Listings on momo and PChome with a crossed-out price, Nov 11, 2026."
+#| tbl-colwidths: [30, 17.5, 17.5, 17.5, 17.5]
+
+measure_order <- c("claimed", "real_low", "real_regular", "overstated")
+fmt_ci <- function(lo, hi) sprintf("[%s, %s]", pp(lo), pp(hi))
+
+# Estimate on one line, its 95% bootstrap interval on the line below
+two_lines <- function(est) {
+  est |>
+    mutate(label = factor(label, levels = unique(label)),
+           est = pp(value),
+           ci = if_else(is.na(lower), "", fmt_ci(lower, upper))) |>
+    select(label, measure, est, ci) |>
+    pivot_longer(c(est, ci), names_to = "line", values_to = "text") |>
+    mutate(line = factor(line, levels = c("est", "ci"))) |>
+    pivot_wider(names_from = measure, values_from = text) |>
+    arrange(label, line) |>
+    mutate(label = if_else(line == "ci", "", as.character(label))) |>
+    select(label, all_of(measure_order))
+}
+
+# No interval for the shares in columns (1) and (4): see the notes
+panel_a <- obs_summary |>
+  pivot_longer(c(average, share), names_to = "stat", values_to = "value") |>
+  left_join(ci_summary, by = c("measure", "stat")) |>
+  mutate(no_ci = stat == "share" & measure %in% c("claimed", "overstated"),
+         lower = if_else(no_ci, NA_real_, lower),
+         label = if_else(stat == "average", "Average", "Share above zero")) |>
+  arrange(desc(stat == "average"))
+
+term_labels <- c("(Intercept)"    = "Constant (momo, electronics)",
+                 "platformpchome" = "PChome",
+                 "categoryAPPL"   = "Small appliances",
+                 "categoryBEAU"   = "Beauty",
+                 "categoryFOOD"   = "Food and drink",
+                 "categoryHOME"   = "Home goods")
+
+panel_b <- obs_coefs |>
+  left_join(ci_coefs, by = c("measure", "term")) |>
+  mutate(label = term_labels[term],
+         label = factor(label, levels = term_labels)) |>
+  arrange(label) |>
+  rename(value = estimate)
+
+heading <- function(text) {
+  tibble(label = text, !!!setNames(as.list(rep("", 4)), measure_order))
+}
+
+r2_row <- obs_r2 |>
+  mutate(text = sprintf("%.2f", r2)) |>
+  select(measure, text) |>
+  pivot_wider(names_from = measure, values_from = text) |>
+  mutate(label = "R-squared")
+
+n_row <- heading("Listings") |>
+  mutate(across(all_of(measure_order), ~ as.character(n_listings)))
+
+table_1 <- bind_rows(
+  heading("**A. All listings**"),
+  two_lines(panel_a),
+  heading("**B. By platform and category (OLS)**"),
+  two_lines(panel_b),
+  r2_row,
+  n_row
+) |>
+  select(label, all_of(measure_order))
+
+# The headline estimate in bold: the average overstated part
+table_1$overstated[table_1$label == "Average"] <-
+  paste0("**", table_1$overstated[table_1$label == "Average"], "**")
+
+knitr::kable(
+  table_1,
+  col.names = c("", "(1) Claimed", "(2) Real, vs 30-day low",
+                "(3) Real, vs regular price", "(4) Overstated, (1) − (2)"),
+  align = c("l", "r", "r", "r", "r")
+)
+```
+
+*Notes.* One row of the data is one listing (a product on one platform) that showed a crossed-out price above its sale price in our 15:07 scrape on Nov 11, 2026, and has a BigGo price that day: `r n_listings` listings of `r n_products` products, `r n_both` of them sold on both platforms. Discounts are in percent and differences in percentage points; the headline estimate is in bold. Panel A gives the average and the share above zero (in column 4, the share of listings whose claim exceeds the real discount). Panel B is one OLS regression per column on platform and category: the constant is the predicted value for a momo electronics listing, the PChome row compares listings in the same category, and each category row compares listings on the same platform with electronics. Column (4)'s averages and coefficients equal column (1) minus column (2), up to rounding. Brackets: 95% bootstrap percentile intervals from 1,000 resamples of the `r n_products` products, each taking a product's listings on both platforms together. Shares in columns (1) and (4) have none: every listing claims a discount by construction, and the claim exceeds the real discount for all but `r n_listings - n_claim_gt` listings. Real discounts are 0 for the `r n_standing` long-running prices.
+
+```{=latex}
+\end{small}
+```
+
+# What the table shows
+
+**When the 30-day window starts.** The feedback on our proposal also pointed out that the window counts back from the day the price began, not from Nov 11. For each listing we find the first day of the unbroken run of its Nov 11 price. `r start_n("Nov 1-11")` Nov 11 prices began between Nov 1 and Nov 11, `r start_n("Oct 13-31")` between Oct 13 and Oct 31, and `r n_standing` had not changed for 30 days or more (`r start_n("before Sep")` since before September). We treat these `r n_standing` as long-running prices, not Double 11 reductions, so their real discount is 0. The start date matters. Milestone 3 ended every window on Nov 10, so a price cut on, say, Nov 5 was compared with itself and could not be a new low: that window found 3.9% new lows in Milestone 3 and finds `r pct(checks$fixed_window$share)` with BigGo's prices, against `r pct(share("real_low"))` with the start date. For `r checks$short_record$n` listings BigGo's daily record starts only in mid-October, mostly because BigGo recorded no price change since before September and the record begins on the first day our scrapes confirm its price. Their windows hold `r checks$short_record$min_days` to `r checks$short_record$max_days` days, and their regular price uses late October only.
+
+**How much of the discount is real (Panel A).** The average claim was `r pct(avg("claimed"))` (column 1). Against the 30-day low (column 2), the average real discount was `r pct(avg("real_low"))` (95% CI `r ci_a("real_low")`): on average the Nov 11 price was half a percent above the earlier low, and the interval rules out an average real discount above half a percent. Only `r n_new_low` of the `r n_listings` listings (`r pct(share("real_low"), 0)`) were a new 30-day low; `r n_matched` matched a price from the 30 days before, `r n_above` were above it, and `r n_standing` were long-running prices. Against the regular price (column 3), shoppers did save something: `r pct(avg("real_regular"))` on average, and `r pct(share("real_regular"), 0)` of listings were below their regular price. That is about a seventh of the claim. The claim exceeded the real discount for `r n_claim_gt` of the `r n_listings` listings (column 4).
+
+**Platforms and categories (Panel B).** The platform makes little difference to the overstated part: PChome's is `r pp(coef_of("overstated", "platformpchome"))` points higher than momo's for listings in the same category (95% CI `r ci_c("overstated", "platformpchome")`). PChome's real discounts look smaller (`r pp(coef_of("real_low", "platformpchome"))` points against the 30-day low, CI `r ci_c("real_low", "platformpchome")`), but this may come from measurement. On window days we also scraped, BigGo shows a lower price than anything our scraper saw for `r sw$pchome_biggo_lower` PChome listings and `r count_or_no(sw$momo_biggo_lower)` momo listing, and with our own scraped prices on those days the gap shrinks from `r pp(sw$pchome_biggo)` to `r pp(sw$pchome_scraped)` points. Categories matter more. On the same platform, small appliances claimed `r pp(coef_of("claimed", "categoryAPPL"))` points more than electronics and beauty `r pp(coef_of("claimed", "categoryBEAU"))` points more, but neither cut prices by more against the 30-day low (`r pp(coef_of("real_low", "categoryAPPL"))` and `r pp(coef_of("real_low", "categoryBEAU"))` points, both intervals include zero). So they have the largest overstated parts, `r pp(coef_of("overstated", "categoryAPPL"))` and `r pp(coef_of("overstated", "categoryBEAU"))` points above electronics, though the category intervals overlap. Small appliances did cut more against the regular price (`r pp(coef_of("real_regular", "categoryAPPL"))` points, CI `r ci_c("real_regular", "categoryAPPL")`). Platform and category explain only `r sprintf("%.0f", 100 * min(obs_r2$r2))` to `r sprintf("%.0f", 100 * max(obs_r2$r2))`% of the variation: most of it is between listings on the same platform and in the same category.
+
+**Why it matters.** Across categories, bigger advertised discounts came with higher crossed-out prices, not bigger cuts. `r checks$same_crossed_out$n` of the `r n_listings` listings showed the same crossed-out price on every day we scraped, so the "original price" works as a standing label rather than a Double 11 announcement. And of the `r n_changed` listings whose price did change in the 30 days before Nov 11, more ended above their 30-day low (`r n_above`) than at a new low (`r n_new_low`).
+
+# Checks
+
+The overstated part barely moves under other choices; the share of new lows is more sensitive.
+
+- **Only listings with a BigGo record from September** (`r checks$full_history$n`): overstated part `r pp(checks$full_history$overstated)` points, new lows `r pct(checks$full_history$share)`, below the regular price `r pct(checks$full_history$share_regular)`. The shares rise because most of the `r checks$short_record$n` short records are long-running prices.
+- **Only the `r n_changed` listings whose price changed** in the 30 days before Nov 11 (no long-running prices set to 0): average real discount `r pct(checks$changed$average)` (CI `r span(ch$average_lower, ch$average_upper)`), new lows `r pct(checks$changed$share)` (`r span(ch$share_lower, ch$share_upper)`), overstated part `r pp(checks$changed$overstated)` points (`r span(ch$overstated_lower, ch$overstated_upper)`).
+- **Lowest price at any time of day.** The EU rule counts every price charged, not only the 15:07 price. Using all of BigGo's price changes, `r checks$intraday$lower_than_1507` listings had a brief lower price between our daily snapshots, and new lows fall from `r pct(share("real_low"))` to `r pct(checks$intraday$share)`.
+- **Without the `r n_listings - checks$no_flagged$n` listings whose BigGo title names a different variant** (flagged by the team on Oct 27): overstated part `r pp(checks$no_flagged$overstated)` points, new lows `r pct(checks$no_flagged$share)`.
+- **Our own Nov 11 price** for the `r n_mismatch` listings where it differs from BigGo's: `r checks$scraped_price$new_lows` new lows instead of `r n_new_low`.
+- **Resampling listings instead of products** (the `infer` bootstrap): `r span(checks$listing_boot$lower_ci, checks$listing_boot$upper_ci)` for the overstated part, slightly narrower because it treats a product's two listings as independent.
+- **The former-price rule (US and California, Milestone 3).** The crossed-out price was charged at least once between Sep 1 and Nov 10 for only `r checks$charged_before$n` of the `r n_listings` listings.
+
+# Limitations
+
+The 150 products are our own choice, not a random sample. The intervals show how much the numbers would move with another draw of similar listings; they cannot correct for how we chose the products. Every listing here shows a crossed-out price, so the results describe advertised discounts only. Giving the `r n_standing` long-running prices a real discount of 0 is our rule: the EU text compares a long-running reduction with the price before it began. Where BigGo shows that earlier price (`r checks$standing_literal$n` listings), it was lower than the Nov 11 price for `r checks$standing_literal$lower_before`, so our rule is lenient to the shops. The results describe prices, not whether any shop broke a law.
+
+# What we plan to look at next
+
+1. **Hypothesis tests (Week 14):** compare the platforms within the `r n_both` products sold on both, and test whether the average real discount of the `r n_changed` listings whose price changed differs from zero.
+2. **2025 against 2026.** BigGo gives the same benchmarks for 2025, without crossed-out prices. A first look across all listings BigGo priced on Nov 11: `r pct(yr("2025", low_share))` were a new 30-day low in 2025 (`r checks$n_2025[["used"]]` listings) and `r pct(yr("2026", low_share))` in 2026 (`r yr("2026", n)`).
+3. **PChome's conditional prices** (carried over from Milestone 3): find out why BigGo sees lower PChome prices than our scraper before drawing any conclusion about platforms.
+4. **Timing:** a figure of when each Nov 11 price began, and whether the `r n_above` prices above their 30-day low were raised in the weeks before Double 11.
