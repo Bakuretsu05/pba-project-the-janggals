@@ -13,6 +13,7 @@ abstract: |
   4 crossed-out prices were not charged on any day from September 1 to November 25.
 format:
   pdf:
+    output-file: The-Janggals_Final-Report.pdf
     toc: true
     number-sections: true
     geometry:

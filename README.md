@@ -26,7 +26,7 @@ that produced the data.
 | Folder | What it is |
 |---|---|
 | [`data/`](data/) | Everything the analysis needs: products, our 2026 scrapes, BigGo's 2025 and 2026 history, and the untouched originals |
-| [`report/`](report/) | **The final report**: `report.pdf`, the Quarto file that writes it, and `analysis.R`, which makes every number and figure |
+| [`report/`](report/) | **The final report**: `The-Janggals_Final-Report.pdf`, the Quarto file that writes it, and `analysis.R`, which makes every number and figure |
 | [`analysis/`](analysis/) | The analysis code: R and Quarto files that turn `data/` into figures and results |
 | [`scrapers/`](scrapers/) | The momo and PChome scrapers, the data collection spec, and the step that builds `data/scrapes.csv` |
 | [`biggo/`](biggo/) | How the BigGo price history was collected and checked |
