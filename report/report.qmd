@@ -1,0 +1,701 @@
+---
+title: "Is the Double 11 discount real?"
+subtitle: "Daily prices of 150 products on momo and PChome, 2025 and 2026"
+author:
+  - "Group 9, The Janggals: Alicia Joely, Audrey Priscilla Wijaya,"
+  - "Jordan Tjiang, Marvin Chandra, Nicholas Albert Aklin"
+date: "2026-12-20"
+date-format: long
+abstract: |
+  Mostly not. By the EU's rule, only about 1 in 4 Double 11 prices were real discounts: 26%
+  in 2025 and 28% in 2026. In 2026, the crossed-out prices made it look far better: they
+  claimed an average discount of 28%, but prices were only 7% below the usual price, and 3 in
+  4 crossed-out prices were not charged on any day from September 1 to November 25.
+format:
+  pdf:
+    toc: true
+    number-sections: true
+    geometry:
+      - margin=1in
+    tbl-cap-location: top
+    include-in-header:
+      text: |
+        \usepackage{float}
+        \usepackage{array}
+        \floatplacement{table}{H}
+    fig-pos: "htbp"
+    fig-cap-location: bottom
+    colorlinks: true
+    pdf-engine: xelatex
+    CJKmainfont: "Microsoft JhengHei"
+knitr:
+  opts_chunk:
+    dev: cairo_pdf
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+#| include: false
+
+# Every number, table and figure comes from analysis.R (run from this folder)
+source("analysis.R")
+library(knitr)
+
+# Numbers for the text, with a true minus sign for negatives
+minus <- function(s) sub("^-", "\u2212", s)
+pct   <- function(x, d = 1) minus(sprintf(paste0("%.", d, "f%%"), 100 * x))
+pts   <- function(x, d = 1) minus(sprintf(paste0("%+.", d, "f"), 100 * x))
+ppu   <- function(x, d = 1) minus(sprintf(paste0("%.", d, "f"), 100 * x))   # no plus sign
+words <- function(n) c("one", "two", "three", "four", "five", "six", "seven", "eight", "nine")[n]
+num   <- function(x) format(x, big.mark = ",")
+range_txt <- function(lo, hi, f = pct) paste(f(lo), "to", f(hi))
+range_0   <- function(lo, hi) range_txt(lo, hi, \(x) pct(x, 0))
+pval  <- function(p, d = 2) if (p < 0.001) "p < 0.001" else sprintf(paste0("p = %.", d, "f"), p)
+day   <- function(d) paste(format(d, "%B"), as.numeric(format(d, "%d")))
+
+# a table column of fixed width (cm) whose text wraps
+wrap  <- function(cm) sprintf(">{\\raggedright\\arraybackslash}p{%.1fcm}", cm)
+
+yr    <- function(d, y) filter(d, year == y)          # the row for one year
+hl    <- function(y) yr(headline, y)
+grp   <- function(y, o) filter(main_shares, year == y, outcome == o)
+mid   <- "Changed, but not below the 30-day low"
+flat  <- "No change in 30 days"
+st    <- function(y) yr(start_summary, y)
+reg   <- function(t) filter(reg_table, term == t)
+nb    <- function(a, b) filter(both_years, real_2025 == a, real_2026 == b)$n
+ag    <- function(p) filter(agree_by_platform, platform == p)$share
+app   <- function(g, y) filter(appliance_shares, group == g, year == y)
+chp   <- function(p) filter(charged_by_platform, platform == p)
+own   <- function(k) filter(charged_by_kind, own_price == k)
+left  <- function(a, b) filter(coverage, in_2025 == a, in_2026 == b)$n
+ex_x  <- extra_summary
+cf    <- crossed_facts
+untracked_2026 <- data_facts$with_d11[2] - data_facts$tracked[2]
+```
+
+# Introduction
+
+Every year around November 11, Taiwan's online shopping platforms hold their Double 11 sale.
+On momo and PChome 24h, two of the largest, the product page puts the price you pay next to a
+higher price struck through, so a shopper sees at a glance how much they seem to save. What the
+shopper cannot see is where that higher price comes from. Was it ever charged? Was the same low
+price already there a week earlier?
+
+This report asks one question: **is the Double 11 discount real?** We answer it with the daily
+prices of `r data_facts$products` products on momo and PChome around Double 11 in 2025 and 2026,
+and with the crossed-out prices the two platforms showed on November 11, 2026.
+
+The answer: **mostly not. By the EU's rule, only about 1 in 4 Double 11 prices were real
+discounts: `r pct(hl(2025)$share, 0)` in 2025 and `r pct(hl(2026)$share, 0)` in 2026.**
+
+The question matters for three reasons. Shoppers plan purchases around the sale, and the
+crossed-out price is there to tell them how good the deal is; if it misleads, they may hurry to
+buy for little gain. Regulators care: the EU wrote a rule against fake price cuts, and Taiwan's
+Fair Trade Commission has fined momo over a higher price it could not back up. And we found no
+study that measures Double 11 prices on Taiwan's platforms.
+
+The question is descriptive. We measure what the prices did. We do not claim to know why the
+platforms set them, or how shoppers responded.
+
+# What counts as a real discount {#sec-real}
+
+We use two published rules as measuring sticks, not as verdicts. Neither platform is bound by the
+EU rule, and our data shows posted prices, not the sales records a legal case would rest on. So
+this report never says that a platform broke a law.
+
+**The EU's 30-day rule.** Since 2022, a seller in the EU that announces a price reduction must
+also show its "prior price": "the lowest price applied by the trader during a period of time not
+shorter than 30 days prior to the application of the price reduction" (Directive 98/6/EC,
+Art. 6a). The 30 days count back from the day the reduced price started, not from the day of the
+sale. An earlier sale price inside those 30 days counts: the European Commission's guidance says
+that in a run of sales, each one is measured against the lowest price of the 30 days before it,
+"including the reduced price during the previous promotions". And in 2024 the EU Court of Justice
+ruled that a price presented as reduced "cannot in fact be the same as that 'prior price', or be
+higher than it" (*Aldi Süd*, para. 27). So a Double 11 price is a **real discount** only if it is
+strictly lower than the lowest price of the 30 days before it started, which we call its
+**30-day low**. Our team chose this rule.
+
+**Taiwan's standard.** Taiwan sets no number of days. The Fair Trade Act (Art. 21) bans false or
+misleading claims about price, and the Fair Trade Commission asks whether the higher price was
+actually charged. In 2017 it fined momo NT\$150,000: momo showed a 市價 ("market price") of
+NT\$73,000 for a scooter and could produce no record of having sold it at that price (decision
+公處字第106111號). Our second extra test asks the same question of every crossed-out price.
+
+**Our three tests.** A test here is a check we run on every listing. The **main test** applies the
+EU rule: was the Double 11 price lower than every price the listing charged in the 30 days before
+that price started? Two **extra tests** look at the crossed-out price on the page. The first
+compares the discount it claims with what a shopper actually saved against the listing's usual
+price, the price it charged on the most days in September and October. The second asks Taiwan's
+question: had the listing ever charged its crossed-out price? The main test covers both years; the
+extra tests need crossed-out prices, which we have for 2026 only.
+
+**Why a crossed-out price matters.** A review of two decades of research calls comparison prices
+"a powerful advertising tool, with a strong opportunity for deception" (Compeau and Grewal, 1998).
+Newer work notes that false, inflated comparison prices have spread, although competition was
+expected to drive them out (Staelin, Urbany and Ngwe, 2023). This fits what we expected before we
+collected any data: that pages claim more than shoppers save.
+
+**Earlier studies.** Consumer groups have checked festival prices before. In 2017 the China
+Consumers Association tracked 539 Double 11 products on 16 platforms and found that 78.1% could be
+bought at the Double 11 price or lower on other days. It also reported prices raised before the
+sale, and "original" prices invented and shown as crossed-out prices (as reported by 经济参考报;
+the Association's own page could not be reached). For Black Friday 2025, the UK consumer group
+Which? (the question mark is part of its name) tracked 756 products at eight large UK shops and
+found that only 22% were cheaper during the sale than at any other time of the year; another 44%
+only matched an earlier price. Our project adds four things: the first such measurement we know of
+for Taiwan's platforms, the same listings in two years, the EU rule applied from the day each price
+started, and crossed-out prices checked against each listing's own price history.
+
+# Data {#sec-data}
+
+```{r}
+#| label: tbl-data
+#| tbl-cap: "The data. A listing is one product sold by one platform."
+
+tibble(
+    Source = c("BigGo daily prices", "BigGo change records", "Our scrapes"),
+    `One row is` = c("a listing on one day (price at 15:07)",
+                     "one price change, with its minute",
+                     "a listing in one scrape run"),
+    Period = c("Sep 1 to Nov 25, 2025 and 2026", "up to Nov 25, 2025 and 2026",
+               "Oct 19 to Nov 25, 2026"),
+    Rows = num(c(data_facts$biggo_rows, nrow(changes), data_facts$scrape_rows))) |>
+    kable(format = "latex", align = c("l", wrap(4.6), wrap(4.2), "r"), booktabs = TRUE, linesep = "")
+```
+
+**Products.** We chose `r data_facts$products` products, 30 in each of five categories:
+electronics (3C), small appliances, beauty, snacks and drinks, and home goods. Each one is sold by
+both momo and PChome 24h themselves (not by a third-party shop on the platform), as the same
+product in the same size, colour and pack count, and each is something a student might buy: memory
+cards, hair dryers, face wash, cola, tissues. One product sold by one platform is a **listing**, so
+there are up to 300 listings.
+
+**Prices.** BigGo (biggo.com.tw) is a Taiwanese price-comparison site that keeps each listing's
+price history. From it we took the price at 15:07 on every day from September 1 to November 25,
+in 2025 and in 2026 (@tbl-data). It is the lowest price shown on the page, including time-limited
+prices. BigGo's change records give the minute of each price change, which we need to date when a
+price started.
+
+**Crossed-out prices.** Our own scrapers read every listing's page each day at 15:07 from
+October 19 to November 25, 2026, in `r data_facts$scrape_runs` runs, with extra runs on
+November 10 to 12. They record what the page shows, including the **crossed-out price** (momo
+labels it 市售價, "market price"; PChome shows no label, but its page code usually calls it
+建議售價, "suggested price"). BigGo does not keep crossed-out prices, so we have them for 2026
+only.
+
+**Is BigGo right?** We checked BigGo against our scrapes. On the `r num(nrow(agreement))`
+listing-days that BigGo itself recorded (October 19 to November 11, 2026), they show the same price
+on `r pct(agree_all, 0)` (`r pct(ag("momo"), 0)` on momo, `r pct(ag("pchome"), 0)` on PChome).
+Where they differ, BigGo's price is the lower one on `r pct(biggo_lower$biggo_lower, 0)` of those
+days, almost all of them on PChome. PChome often takes a little more off at checkout, such as 5% or
+10% off when you buy any one item. BigGo counts these offers in its price; our scrapers recorded
+the price before them. Where BigGo's 2026 record ended early, we kept its last price only if all
+our later scrapes showed the same price. Those days match by design, so they are not in this check.
+
+**Two samples.** Each test needs different data, so each has its own set of listings.
+
+- **Main test: `r n_main_listings` listings (`r n_main_products` products).** This test needs each
+  listing's prices from the month before Double 11, to see when its Double 11 price started. BigGo
+  had them for `r data_facts$tracked[1]` listings in 2025 but only `r data_facts$tracked[2]` in
+  2026, when it was not tracking `r untracked_2026` listings at the start of that month. We keep the
+  `r n_main_listings` listings that BigGo tracked in both years, so that both years compare the same
+  listings. This does not hide real discounts: in 2025, when BigGo tracked most of the ones we leave
+  out, counting them lowers the share from `r pct(hl(2025)$share, 0)` to
+  `r pct(yr(rob_each_year, 2025)$share, 0)` (@sec-robust).
+- **Extra tests: `r ex_x$listings` listings (`r ex_x$products` products).** These tests need the
+  crossed-out price, which only our 2026 scrapes recorded. On November 11, 2026,
+  `r data_facts$crossed_n` listings showed a crossed-out price above the price you pay. We keep the
+  `r ex_x$listings` for which BigGo also has the Double 11 price and at least 14 days of September
+  and October prices, enough to find the usual price. On `r own(TRUE)$listings` of them, all on
+  PChome, the page crosses out its own regular price and shows a lower offer price.
+
+# Method
+
+## The main test: the EU's 30-day rule in three steps
+
+For each listing in each year:
+
+1. **Find the start date**, the day the Double 11 price first took effect and then stayed in place
+   until November 11. We take it from BigGo's change records. A change after 15:07 counts from
+   the next day.
+2. **Find the 30-day low**, the lowest price at 15:07 in the 30 days before the start date. An
+   earlier sale price, such as Double 10's, counts.
+3. **Compare.** The Double 11 price (the price at 15:07 on November 11) is a **real discount** if
+   it is strictly lower than the 30-day low. If it is equal or higher, it is not.
+
+Each listing then falls into one of these three groups:
+
+- **Real discount.** The Double 11 price is lower than the 30-day low.
+- **Changed, but not below the 30-day low.** The price did move at some point in the 30 days before
+  Double 11. But the listing had already charged the same price, or a lower one, in the 30 days
+  before its start date. The coffee in @fig-example is an example.
+- **No change in 30 days.** The price was the same on every one of the 30 days before Double 11.
+  Nothing was reduced for the sale, so we count it as not real, even if the price had dropped
+  earlier.
+
+```{r}
+#| label: fig-example
+#| fig-cap: "One listing, step by step: momo's MOCCA instant coffee (170 g jar) in 2026. The shaded area is the 30 days before the start date. The Double 11 price is above the 30-day low, so it is not a real discount."
+#| fig-width: 6.5
+#| fig-height: 3.2
+
+fig_example
+```
+
+@fig-example shows the three steps for one listing. momo's MOCCA instant coffee cost
+NT\$`r ex_extra$usual` every day from September 1. On November 3 the price fell to
+NT\$`r ex$low_30`; on November 6 it went *up* to NT\$`r ex$d11_price`, and that was the price on
+Double 11. So the start date is November 6, and the 30 days before it include three days at
+NT\$`r ex$low_30`. NT\$`r ex$d11_price` is not below NT\$`r ex$low_30`: by the EU rule this is
+not a real discount. The page meanwhile claimed a `r pct(ex_extra$claimed, 0)` discount against a
+crossed-out price of NT\$`r ex_extra$crossed_out`, a price the listing never charged between
+September 1 and November 25.
+
+**When the sale price starts early.** Many Double 11 prices start days before November 11, and the
+rule allows for this. PChome's Logitech Pebble mouse dropped from NT\$799 to NT\$699 on
+November 4, 2026, and stayed there (@fig-cases, top). Its 30 days run from October 5 to
+November 3, so NT\$699 is compared with NT\$799, not with itself, and it is a real discount.
+
+**When the sale price comes and goes.** Some prices reach their Double 11 level, leave it, and come
+back. The start date is then the day the price came back, so the earlier days at that price are
+inside the 30 days. In 2025, momo's Taisun water (12 bottles) cost NT\$269 through most of
+September and October. It fell to NT\$239 on October 31, returned to NT\$269 on November 4, and was
+NT\$239 again from November 6 (@fig-cases, bottom). By the EU rule this is not a real discount,
+because shoppers could already have paid NT\$239 days earlier. @sec-robust shows the result if
+Double 11 is treated as one sale instead.
+
+```{r}
+#| label: fig-cases
+#| fig-cap: "Two ways a sale price can start. Top: the price drops once and stays, so it is below its 30-day low. Bottom: the price drops, goes back up and drops again, so the first drop sets the 30-day low and the two prices are equal."
+#| fig-width: 6.5
+#| fig-height: 4.2
+#| fig-pos: "!ht"
+
+fig_cases
+```
+
+## Two extra tests on the crossed-out price (2026)
+
+- **Claimed discount against saving.** The **claimed discount** is how far the Double 11 price
+  sits below the crossed-out price, in percent: what the page says you save. The **saving** is
+  how far it sits below the **usual price**, the price the listing charged on the most days in
+  September and October (if two prices tie, the higher one). Short sales such as Double 10 do not
+  change the usual price. For the coffee, the claim was `r pct(ex_extra$claimed)` and the saving
+  `r pct(ex_extra$saving)`. If the crossed-out price were the usual price, the two would be equal.
+- **Was the crossed-out price ever charged?** We check whether the listing's price was at or above
+  its crossed-out price on any day from September 1 to November 25, 2026. This is close to the
+  Taiwan Fair Trade Commission's question, but we see only this listing's prices, not other shops'.
+
+## How sure are we of our numbers?
+
+**Sure of what?** Our shares come from `r n_main_products` products. Had we picked
+`r n_main_products` other products of the same kind, the shares would have come out a little
+different. So we report our main numbers with a range that shows how much they could move for that
+reason alone.
+
+**How we get the range.** We cannot collect new products, so we redraw from the ones we have. We
+draw `r n_main_products` products at random from our list, where the same product can be drawn more
+than once, and work out the share again. We do this 1,000 times. @fig-redraws shows the 1,000
+shares for 2026. The middle 95% of them run from `r range_txt(hl(2026)$lower, hl(2026)$upper)`, and
+that is the range we report. Its technical name is a 95% **bootstrap confidence interval**.
+
+**Why it matters.** The range tells us how far to trust a number. The whole 2026 range is below
+50%, so the answer "mostly not" does not hinge on a few of our products. The range does not cover
+how we chose them, though, because we picked them by hand (@sec-discussion). When the range of a
+difference includes zero, we cannot tell whether there is a difference at all.
+
+We redraw **products**, not listings, because a product's momo and PChome listings tend to move
+together; treating them as independent would make the ranges look narrower than they are. Redrawing
+listings instead gives nearly the same ranges (@sec-robust).
+
+```{r}
+#| label: fig-redraws
+#| fig-cap: "Where the 95% range for 2026 comes from. Each bar counts how many of the 1,000 redraws gave that share of real discounts. The shaded area is the middle 95%."
+#| fig-width: 6.5
+#| fig-height: 2.8
+
+fig_redraws
+```
+
+## Comparing years, platforms and categories
+
+The main test gives one share for each year. Before we call that the answer for Double 11, we check
+two things: that it holds in more than one year, and that it holds across platforms and categories.
+This section explains how we check; the results are in Sections [-@sec-main] and [-@sec-groups].
+
+**Is the answer the same in both years?** One year could be a fluke. If 2026 was simply a bad year
+for discounts, "mostly not" would be true of 2026, but not of Double 11 in general. So we ask
+whether the share of real discounts changed from 2025 to 2026. We have the same
+`r n_main_listings` listings in both years, so we compare each listing with itself. It scores +1 if
+it was a real discount only in 2026, −1 if only in 2025, and 0 if both years came out the same
+(@fig-change). The average score equals the change in the share: (`r nb(0, 1)` − `r nb(1, 0)`) /
+`r n_main_listings`, or `r pts(change_obs)` percentage points. We then test the null hypothesis of
+no change: if nothing had really changed, how often would an average at least this far from zero
+turn up by chance? That number is the **p-value**. If it is below 0.05, we say that the share
+changed.
+
+```{r}
+#| label: fig-change
+#| fig-cap: "How the 194 listings score on the change from 2025 to 2026. The +1 and −1 bars are almost the same length, so they nearly cancel out."
+#| fig-width: 6.5
+#| fig-height: 1.9
+
+fig_change
+```
+
+**Does it differ by platform or category?** It could. PChome often takes a little more off at
+checkout (@sec-data), and brands in some categories may control their prices more tightly than in
+others. We use a **linear regression**, which estimates the gaps between groups all at once. That
+way, the gap between momo and PChome is not distorted if one of them has more listings in some
+category. Each gap is a difference in the share of real discounts, in percentage points, from a
+starting group: electronics on momo in 2025. The outcome is 1 for a real discount and 0 for
+anything else. @fig-gaps shows the gaps.
+
+# Results
+
+## Only about 1 in 4 Double 11 prices were real discounts {#sec-main}
+
+```{r}
+#| label: fig-main
+#| fig-cap: "The main result: how the Double 11 price compared with the 30-day low, for the same 194 listings in both years."
+#| fig-width: 6.5
+#| fig-height: 2.4
+
+fig_main
+```
+
+In 2025, `r hl(2025)$real_n` of the `r n_main_listings` listings (`r pct(hl(2025)$share)`) had a
+real discount on Double 11; in 2026, `r hl(2026)$real_n` (`r pct(hl(2026)$share)`) did
+(@fig-main). The rest split into two groups:
+
+- **Changed, but not below the 30-day low: `r grp(2025, mid)$n` listings in 2025
+  (`r pct(grp(2025, mid)$share, 0)`) and `r grp(2026, mid)$n` in 2026
+  (`r pct(grp(2026, mid)$share, 0)`).** The price moved in the month before Double 11, but the
+  listing had already charged the same price, or a lower one, in the 30 days before its start date.
+  For most of them, that was in October: `r yr(cheap_in_october, 2025)$n` of the
+  `r grp(2025, mid)$n` listings in 2025 and `r yr(cheap_in_october, 2026)$n` of the
+  `r grp(2026, mid)$n` in 2026 had been that cheap, or cheaper, on at least one October day inside
+  those 30 days.
+- **No change in 30 days: `r grp(2025, flat)$n` listings in 2025
+  (`r pct(grp(2025, flat)$share, 0)`) and `r grp(2026, flat)$n` in 2026
+  (`r pct(grp(2026, flat)$share, 0)`).** The price was the same on every one of the 30 days before
+  Double 11. Even so, `r unchanged_crossed$with_crossed` of the `r unchanged_crossed$unchanged`
+  listings in 2026 showed a crossed-out price on Double 11.
+
+```{r}
+#| label: tbl-headline
+#| tbl-cap: "The headline result. One row is a year; the 95% ranges come from redrawing the 128 products 1,000 times."
+
+bind_rows(
+    headline |>
+        transmute(Year = as.character(year), Listings = as.character(listings),
+                  `Real discounts` = paste0(real_n, " (", pct(share), ")"),
+                  `95% range` = range_txt(lower, upper)),
+    tibble(Year = "Change, 2025 to 2026", Listings = as.character(n_main_listings),
+           `Real discounts` = paste(pts(change_obs), "points"),
+           `95% range` = paste(range_txt(change_range[1], change_range[2], pts), "points"))) |>
+    kable(format = "latex", align = "lrrr", booktabs = TRUE, linesep = "")
+```
+
+For products like ours, we are 95% confident that the share of real discounts was between
+`r pct(hl(2025)$lower, 0)` and `r pct(hl(2025)$upper, 0)` in 2025, and between
+`r pct(hl(2026)$lower, 0)` and `r pct(hl(2026)$upper, 0)` in 2026 (@tbl-headline). Does the answer
+depend on the year? We find no sign that it does. The share rose by `r ppu(change_obs)` percentage
+points, but the range runs from `r range_txt(change_range[1], change_range[2], pts)` and the test
+of no change gives `r pval(change_p)`. So we fail to reject the null hypothesis that the share was
+the same in both years. This does not prove that the two years are identical, but both came out at
+about 1 in 4, so our answer does not rest on one unusual year. It is mostly different listings each
+time, though, so a real discount one year says little about the next. Only `r nb(1, 1)` listings
+were real discounts in both years; `r nb(1, 0)` were real only in 2025 and `r nb(0, 1)` only in
+2026 (@fig-change). When a discount was real, it was modest: the median was
+`r pct(yr(real_size, 2025)$median_cut)` below the 30-day low in 2025 and
+`r pct(yr(real_size, 2026)$median_cut)` in 2026.
+
+## Most Double 11 prices started days before Double 11
+
+Of the listings whose price changed in the month before Double 11, only `r st(2025)$on_nov11` of
+`r st(2025)$changed` (2025) and `r st(2026)$on_nov11` of `r st(2026)$changed` (2026) started on
+November 11 itself. The median start date was `r day(st(2025)$median_start)` in 2025 and
+`r day(st(2026)$median_start)` in 2026. This is why the rule counts back from the start date. If
+the 30 days are counted back from November 11 instead, only `r pct(from_nov11$share[1])` (2025) and
+`r pct(from_nov11$share[2])` (2026) of listings were cheaper on Double 11 than on every day of the
+month before, because a price that started on November 5 had already been charged for six days.
+
+## The crossed-out prices claimed far more than shoppers saved
+
+```{r}
+#| label: fig-claims
+#| fig-cap: "Claimed discount against saving, one point per listing (168 listings, 2026). Points below the dashed line claimed more than the listing saved against its usual price; points on the horizontal line saved nothing."
+#| fig-width: 5.5
+#| fig-height: 3.6
+
+fig_claims
+```
+
+On the `r ex_x$listings` listings, the claimed discount averaged `r pct(ex_x$mean_claimed)`, but
+the saving against the usual price averaged `r pct(ex_x$mean_saving)` (@fig-claims). The claim was
+`r ppu(ex_x$mean_gap)` percentage points larger than the saving (95% range
+`r range_txt(gap_range[1], gap_range[2], pts)`). The savings were uneven: at
+`r ex_x$n_saving_zero_or_less` of the `r ex_x$listings` listings
+(`r pct(ex_x$saving_zero_or_less, 0)`) the Double 11 price was no lower than the usual price, while
+`r ex_x$n_saving_20_or_more` listings saved 20% or more. A few large savings like these pull an
+average up. So we also give the **median**, the value in the middle when all `r ex_x$listings`
+listings are lined up from smallest to largest. The median saving was only
+`r pct(ex_x$median_saving)`, against a median claim of `r pct(ex_x$median_claimed)`. For
+`r pct(ex_x$claim_over_double, 0)` of listings the claim was more than twice the saving. Only
+`r ex_x$crossed_is_usual` listings sit on the dashed line, where the crossed-out price was the
+usual price.
+
+**Only `r ex_x$ever_charged` of the `r ex_x$listings` crossed-out prices
+(`r pct(ex_x$ever_charged / ex_x$listings, 0)`) were ever charged** between September 1 and
+November 25, 2026. For the other `r cf$never_charged`, BigGo's price never reached it on any of
+those days. BigGo's price includes extra offers, so we also checked the price before them in our
+own scrapes. That adds one listing, a lip balm on momo, which makes `r cf$charged_before_offers` of
+`r ex_x$listings`.
+
+**The two platforms differ.** `r chp("pchome")$charged` of the `r chp("pchome")$listings`
+crossed-out prices on PChome were charged, but only `r chp("momo")$charged` of the
+`r chp("momo")$listings` on momo. The reason is that there are two kinds of crossed-out price. On
+`r own(TRUE)$listings` PChome listings, the page crossed out its own regular price and showed a
+lower offer price, and all `r own(TRUE)$charged` had been charged. Of the other
+`r own(FALSE)$listings` crossed-out prices, only `r own(FALSE)$charged` had.
+
+**So are the crossed-out prices real?** As prices that shoppers had to pay, three in four were not.
+Three more checks point the same way:
+
+- **They are far above anything we saw charged.** For half of the `r cf$never_charged`, the
+  crossed-out price was at least `r pct(cf$median_above, 0)` higher than the highest price on any
+  day.
+- **Last year's prices do not explain them.** We also have BigGo's 2025 prices for `r cf$have_2025`
+  of the `r ex_x$listings` listings. Even with those added, only `r cf$charged_any_time` of the
+  `r ex_x$listings` crossed-out prices were charged at any time in our data.
+- **They were not made for Double 11.** `r cf$same_in_october` of the `r ex_x$listings` listings
+  already showed the same crossed-out price in October, and `r cf$same_on_nov25` still showed it on
+  November 25. It works like a permanent label, so it says little about the sale.
+
+Our data cannot show where these numbers come from. PChome's page code usually calls its
+crossed-out price a suggested price, so it may never have been meant as a past price. But a
+discount measured against a price that was not charged tells shoppers little about what they save.
+
+## Small appliances did better in 2026 {#sec-groups}
+
+Averaged over the two years, no gap is clear (@fig-gaps and @tbl-regression): every range in the
+figure crosses the dashed line. But the ranges are wide, so real gaps could exist. PChome had
+`r ppu(reg("platformpchome")$estimate)` points more real discounts than momo, with a range from
+`r range_txt(reg("platformpchome")$lower, reg("platformpchome")$upper, pts)`. Small appliances had
+the largest difference from electronics, `r ppu(reg("categoryAPPL")$estimate)` points, but its range
+(`r range_txt(reg("categoryAPPL")$lower, reg("categoryAPPL")$upper, pts)`) still includes zero. The
+usual regression formula, which treats the 388 rows as independent, gives small appliances a
+narrower range (`r range_txt(reg("categoryAPPL")$lm_low, reg("categoryAPPL")$lm_high, pts)`,
+`r pval(reg("categoryAPPL")$p.value)`). Since each product can appear four times (two platforms,
+two years), we rely on the wider range. The 2026 coefficient repeats the year comparison above.
+
+**One category changed a lot.** Among small appliances,
+`r app("Small appliances", 2026)$real_n` of `r app("Small appliances", 2026)$listings` listings
+(`r pct(app("Small appliances", 2026)$share, 0)`) were real discounts in 2026, up from
+`r app("Small appliances", 2025)$real_n` (`r pct(app("Small appliances", 2025)$share, 0)`) in 2025.
+In the other four categories together, the share went from
+`r pct(app("Other four", 2025)$share, 0)` to `r pct(app("Other four", 2026)$share, 0)`. The rise in
+small appliances shows on both platforms, and its 95% range
+(`r range_txt(appliance_range$change[1], appliance_range$change[2], \(x) pts(x, 0))` points) does
+not include zero. If we shuffle the category labels at random, a category stands out this much less
+than 1% of the time (`r pval(appliance_p, 3)`). But we noticed this only after looking at the
+results, and it rests on 29 products, so another year is needed to confirm it.
+
+```{r}
+#| label: fig-gaps
+#| fig-cap: "The gaps between platforms, categories and years, from the regression in Table 3. A range that crosses the dashed line means we cannot tell the two groups apart."
+#| fig-width: 6.5
+#| fig-height: 2.6
+
+fig_gaps
+```
+
+```{r}
+#| label: tbl-regression
+#| tbl-cap: "Linear regression of real discount (1 = yes, 0 = no) on platform, category and year. One row of the data is a listing in one year (388 rows). Each coefficient is a difference in the share of real discounts, in percentage points; the 95% ranges come from redrawing products 1,000 times."
+
+term_names <- c("(Intercept)" = "Baseline share (momo, electronics, 2025)",
+                "platformpchome" = "PChome (vs momo)",
+                "categoryAPPL" = "Small appliances (vs electronics)",
+                "categoryBEAU" = "Beauty (vs electronics)",
+                "categoryFOOD" = "Snacks and drinks (vs electronics)",
+                "categoryHOME" = "Home goods (vs electronics)",
+                "year2026" = "2026 (vs 2025)")
+reg_table |>
+    transmute(Term = term_names[term],
+              `Difference (points)` = pts(estimate),
+              `95% range` = range_txt(lower, upper, pts)) |>
+    mutate(`Difference (points)` = if_else(row_number() == 1, pct(reg_table$estimate[1]),
+                                           `Difference (points)`),
+           `95% range` = if_else(row_number() == 1,
+                                 range_txt(reg_table$lower[1], reg_table$upper[1]),
+                                 `95% range`)) |>
+    kable(format = "latex", align = "lrr", booktabs = TRUE, linesep = "")
+```
+
+## Robustness {#sec-robust}
+
+```{r}
+#| label: tbl-robust
+#| tbl-cap: "Share of real discounts under other choices."
+
+both <- function(d) c(pct(yr(d, 2025)$share), pct(yr(d, 2026)$share))
+rows <- rbind(
+    c("Main result", n_main_listings, both(headline)),
+    c(paste("Without the", n_variants, "variant listings"), rob_variants$n[1], both(rob_variants)),
+    c("30-day low at any time of day, not only 15:07", n_main_listings, both(rob_any_time)),
+    c("Lowest price since September 1, not only 30 days", n_main_listings, both(rob_look_back)),
+    c("All listings tracked in that year",
+      paste(rob_each_year$n[1], "/", rob_each_year$n[2]), both(rob_each_year)),
+    c("Only listings that showed a crossed-out price", paste(rob_crossed$n, "(2026)"),
+      "–", pct(rob_crossed$share)),
+    c("Double 11 treated as one sale", n_main_listings, both(rob_one_sale)))
+colnames(rows) <- c("Check", "Listings", "2025", "2026")
+kable(rows, format = "latex", align = "lrrr", booktabs = TRUE, linesep = "")
+```
+
+The answer holds under other reasonable choices (@tbl-robust). Dropping the `r words(n_variants)`
+listings where BigGo tracked a different variant of the product (another colour or size) changes
+little. Taking the 30-day low at any time of day, so that short flash prices count, lowers the share
+a little, because some windows held a lower price for a few hours that the 15:07 reading missed.
+Looking back to September 1 instead of 30 days also lowers it, because some listings had been just
+as cheap earlier in the autumn. Using every listing BigGo tracked in each year, instead of the
+`r n_main_listings` tracked in both, gives `r pct(yr(rob_each_year, 2025)$share)` and
+`r pct(yr(rob_each_year, 2026)$share)`. Among the `r rob_crossed$n` listings that showed a
+crossed-out price in 2026, `r pct(rob_crossed$share)` were real discounts, close to the
+`r pct(hl(2026)$share)` in the whole group, so listings that showed no crossed-out price do not
+drive the headline. Treating Double 11 as one sale, so that a price that left and came back is
+counted from the first stretch at that price that was still running in November, moves the result
+most: the share rises to `r pct(yr(rob_one_sale, 2025)$share)` in 2025 and
+`r pct(yr(rob_one_sale, 2026)$share)` in 2026. Even then, the whole 95% range stays below half in
+both years (`r range_0(one_sale_range$lower[1], one_sale_range$upper[1])` in 2025, and
+`r range_0(one_sale_range$lower[2], one_sale_range$upper[2])` in 2026). Finally, redrawing listings
+instead of products gives ranges of
+`r range_txt(rob_listing_ci$lower_ci[1], rob_listing_ci$upper_ci[1])` (2025),
+`r range_txt(rob_listing_ci$lower_ci[2], rob_listing_ci$upper_ci[2])` (2026), and
+`r range_txt(rob_listing_change_ci$lower_ci, rob_listing_change_ci$upper_ci, pts)` points for the
+change. A simpler two-group permutation test, which ignores that both years have the same listings,
+gives `r pval(perm_p)` for the change.
+
+**Against the usual price, the answer is milder.** `r pct(yr(below_usual, 2025)$share, 0)` of the
+`r n_main_listings` listings were cheaper on Double 11 than their usual price in 2025, and
+`r pct(yr(below_usual, 2026)$share, 0)` in 2026. So about half the prices were below normal, but
+only about a quarter were lower than anything charged in the month before.
+
+# Discussion and limitations {#sec-discussion}
+
+**What it means.** For about three listings in four, the Double 11 price was no lower than a price
+charged in the month before it started. Often the listing had already been that cheap in October;
+sometimes the price had not moved at all. The crossed-out price was a poor guide: it promised about
+`r words(round(ex_x$mean_claimed / ex_x$mean_saving))` times the average saving against the usual
+price, and three times in four it was not a price the listing had charged. Double 11 is not
+worthless: about a quarter of prices were real discounts, and in 2026 the Double 11 price was on
+average `r pct(ex_x$mean_saving, 0)` below the usual price. But the saving is usually much smaller
+than the page suggests, and the low price is usually not new.
+
+**Why might this happen?** Our data cannot show a reason, but the research in @sec-real suggests
+one. If a high crossed-out price makes a deal look better, a platform has little reason to take it
+down. That fits what we saw: `r cf$same_on_nov25` of the `r ex_x$listings` listings still showed the
+same crossed-out price two weeks after the sale.
+
+**Other studies point the same way.** Consumer groups in China and the UK also found that most
+festival prices were not special (@tbl-studies). Each study uses its own rule, so the shares cannot
+be compared. Under China's rule, for example, only `r pct(yr(china_rule, 2025)$share, 0)` (2025) and
+`r pct(yr(china_rule, 2026)$share, 0)` (2026) of our listings would pass. What the three studies
+share is the direction, not the number.
+
+```{r}
+#| label: tbl-studies
+#| tbl-cap: "Three studies of festival prices. One row is a study."
+
+tibble(
+    Study = c("China Consumers Association, Double 11, 2017", "Which?, Black Friday in the UK, 2025",
+              "This report, Double 11 in Taiwan, 2025 and 2026"),
+    `Prices checked` = c("539 products, 16 platforms", "756 products, 8 shops",
+                         paste(n_main_listings, "listings, 2 platforms")),
+    `What counts as a good deal` = c(
+        "Not sold at that price or lower on any other day, October 21 to November 21",
+        "Cheaper than at any other time of the year", "Below its 30-day low"),
+    Share = c("21.9%", "22%", paste(pct(hl(2025)$share), "and", pct(hl(2026)$share)))) |>
+    kable(format = "latex", align = c(wrap(4.4), wrap(3.2), wrap(4.8), wrap(2)), booktabs = TRUE,
+          linesep = "\\addlinespace")
+```
+
+**Limitations.**
+
+- **Posted prices, not prices paid.** BigGo's price includes some checkout offers, but not coupons,
+  card cashback or points, so some shoppers paid less than we record. Both the EU rule and the
+  crossed-out price concern the posted price, so the test is fair on its own terms, but it says
+  nothing about what a coupon user paid.
+- **Our products.** The `r data_facts$products` products are well-known goods sold by both
+  platforms themselves. They are not a random sample, and we have no data on Shopee or on
+  third-party sellers. Other products may behave differently.
+- **Prices at 15:07.** A daily reading misses prices that last a few hours. If we count them only in
+  the 30 days before (@tbl-robust), `r yr(any_time_drop, 2025)$listings_lost` listings in 2025 and
+  `r yr(any_time_drop, 2026)$listings_lost` in 2026 stop being real discounts, and the shares fall
+  to `r pct(yr(rob_any_time, 2025)$share)` and `r pct(yr(rob_any_time, 2026)$share)`. But short
+  prices also appear on November 11 itself: `r yr(n_cheaper_hour, 2025)$n` listings in 2025 and
+  `r yr(n_cheaper_hour, 2026)$n` in 2026 were cheaper at another hour that day. If we count them on
+  both sides, the shares are `r pct(yr(rob_both_sides, 2025)$share)` and
+  `r pct(yr(rob_both_sides, 2026)$share)`, almost the same as our main result.
+- **Start dates come from BigGo.** The main test needs BigGo's prices from the month before
+  Double 11 up to the day itself, in both years. Of our 300 listings, `r left(TRUE, TRUE)` have
+  them. Of the other `r 300 - left(TRUE, TRUE)`, `r left(TRUE, FALSE)` have them only for 2025,
+  `r left(FALSE, TRUE)` only for 2026, and `r left(FALSE, FALSE)` for neither year. Without those
+  prices we cannot tell when a Double 11 price started, so the main test leaves these
+  `r 300 - left(TRUE, TRUE)` out. In 2025, where we can check, this does not hide real discounts
+  (@sec-data).
+- **Crossed-out prices for 2026 only**, from October 19. We cannot say whether 2025's claims were
+  any better.
+- **A 30-day window.** The EU rule looks back only 30 days, so it misses lower prices from before
+  that. A listing that was just as cheap in early September can still count as a real discount, so
+  our share may be too high. We checked by looking back to September 1, the first day of our daily
+  prices: `r yr(look_back_lost, 2025)$listings_lost` listings in 2025 and
+  `r yr(look_back_lost, 2026)$listings_lost` in 2026 stop being real discounts, and the shares fall
+  to `r pct(yr(rob_look_back, 2025)$share)` and `r pct(yr(rob_look_back, 2026)$share)`
+  (@tbl-robust). A longer window makes the answer stronger, not weaker.
+
+**How to improve.** Start collecting in the summer, so the usual price and a longer window rest on
+more days; record coupons and the price after them; add Shopee and more years.
+
+**Conclusion.** Is the Double 11 discount real? Mostly not. In both years, about 3 in 4 Double 11
+prices were no lower than a price the same listing had charged in the 30 days before. The
+crossed-out price does not tell shoppers this; the price history does. Platforms could help by
+showing the lowest price of the last 30 days, as sellers in the EU must.
+
+# Code
+
+All code behind every number, table and figure is in our GitHub repository,
+<https://github.com/Bakuretsu05/pba-project-the-janggals>, in the folder `report/`.
+`analysis.R` reads the data in `data/` and makes every number and figure; `report.qmd` writes this
+report. Running `quarto render report.qmd` in that folder rebuilds the PDF from the data.
+
+# References {.unnumbered}
+
+- BigGo. Price history pages for each listing. <https://biggo.com.tw>
+- China Consumers Association (2017). 《2017年“双11”网络购物商品价格跟踪调查体验报告》, released
+  November 29, 2017. As reported by 经济参考报, November 30, 2017.
+  <https://cs.com.cn/xwzx/201711/t20171130_5600237.html>
+- Compeau, L. D., & Grewal, D. (1998). Comparative Price Advertising: An Integrative Review.
+  *Journal of Public Policy & Marketing*, 17(2), 257–273.
+  <https://doi.org/10.1177/074391569801700209>
+- Court of Justice of the European Union (2024). Case C-330/23, *Verbraucherzentrale
+  Baden-Württemberg v Aldi Süd*, judgment of September 26, 2024.
+  <https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:62023CJ0330>
+- European Commission (2021). Guidance on the interpretation and application of Article 6a of
+  Directive 98/6/EC, OJ C 526, December 29, 2021, pp. 130–140.
+  <http://publications.europa.eu/resource/oj/JOC_2021_526_R_0002>
+- European Union (2019). Directive (EU) 2019/2161, Article 2, inserting Article 6a into Directive
+  98/6/EC. <https://eur-lex.europa.eu/eli/dir/2019/2161/oj>
+- Fair Trade Commission, Taiwan (2017). Decision 公處字第106111號 (富邦媒體科技股份有限公司).
+  <https://www.ftc.gov.tw/uploadDecision/ddb031b0-c6b3-4cd9-b57a-3380ef1ace7a.pdf>
+- Staelin, R., Urbany, J. E., & Ngwe, D. (2023). Competition and the Regulation of Fictitious
+  Pricing. *Journal of Marketing*, 87(6), 826–846. <https://doi.org/10.1177/00222429231164640>
+- Which? (2026, November 24). "Only one in five deals on Black Friday at lowest price of the year."
+  <https://www.which.co.uk/policy-and-insight/article/only-one-in-five-deals-on-black-friday-at-lowest-price-of-the-year-which-finds-aap579s1D2Je>
